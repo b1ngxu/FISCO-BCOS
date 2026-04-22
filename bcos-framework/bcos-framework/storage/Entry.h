@@ -221,30 +221,26 @@ public:
         const bcos::crypto::Hash& hashImpl, uint32_t blockVersion) const
     {
         bcos::crypto::HashType entryHash(0);
-        if (blockVersion >= (uint32_t)bcos::protocol::BlockVersion::V3_17_0_VERSION)
+        if (blockVersion >= static_cast<uint32_t>(bcos::protocol::BlockVersion::V3_17_0_VERSION))
         {
             // FIB-99: Length-prefixed, status-aware hashing to prevent boundary
             // ambiguity and status ambiguity collisions in state root calculation.
             auto hasher = hashImpl.hasher();
-            // Length-prefix table name (4 bytes little-endian)
-            uint32_t tableLen = static_cast<uint32_t>(table.size());
-            hasher.update(
-                std::string_view(reinterpret_cast<const char*>(&tableLen), sizeof(tableLen)));
+            // FIB-99 preimage format (fixed across platforms):
+            //   u32(tableLen) || table || u32(keyLen) || key || i8(status) || [data if MODIFIED]
+            // Use explicit fixed-width types so the hash is independent of sizeof(size_t).
+            hasher.update(static_cast<uint32_t>(table.size()));
             hasher.update(table);
-            // Length-prefix key (4 bytes little-endian)
-            uint32_t keyLen = static_cast<uint32_t>(key.size());
-            hasher.update(std::string_view(reinterpret_cast<const char*>(&keyLen), sizeof(keyLen)));
+            hasher.update(static_cast<uint32_t>(key.size()));
             hasher.update(key);
-            // Include entry status as a byte to distinguish DELETED from empty MODIFIED
-            uint8_t statusByte = static_cast<uint8_t>(m_status);
-            hasher.update(
-                std::string_view(reinterpret_cast<const char*>(&statusByte), sizeof(statusByte)));
+            // Entry status (1 byte) distinguishes DELETED from MODIFIED-with-empty-value.
+            hasher.update(m_status);
 
             switch (m_status)
             {
             case MODIFIED:
             {
-                auto data = get();
+                const auto data = get();
                 hasher.update(data);
                 hasher.final(entryHash);
                 if (c_fileLogLevel == TRACE) [[unlikely]]
@@ -268,12 +264,12 @@ public:
             default:
             {
                 STORAGE_LOG(DEBUG) << "Entry hash v3.17+, clean entry: " << table << " | "
-                                   << toHex(key) << " | " << (int)m_status;
+                                   << toHex(key) << " | " << static_cast<int>(m_status);
                 break;
             }
             }
         }
-        else if (blockVersion >= (uint32_t)bcos::protocol::BlockVersion::V3_1_VERSION)
+        else if (blockVersion >= static_cast<uint32_t>(bcos::protocol::BlockVersion::V3_1_VERSION))
         {
             auto hasher = hashImpl.hasher();
             hasher.update(table);
@@ -283,7 +279,7 @@ public:
             {
             case MODIFIED:
             {
-                auto data = get();
+                const auto data = get();
                 hasher.update(data);
                 hasher.final(entryHash);
                 if (c_fileLogLevel == TRACE) [[unlikely]]
@@ -307,7 +303,7 @@ public:
             default:
             {
                 STORAGE_LOG(DEBUG) << "Entry hash, clean entry: " << table << " | " << toHex(key)
-                                   << " | " << (int)m_status;
+                                   << " | " << static_cast<int>(m_status);
                 break;
             }
             }
